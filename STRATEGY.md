@@ -26,7 +26,15 @@ chases a move that is already fading.
   final window.
 - **Portfolio drawdown guard:** if total equity falls 3% below its own
   peak, sell every position as its line arrives. This guards the
-  (1 − D) factor directly.
+  (1 − D) factor directly. The peak is **re-anchored while the
+  portfolio is fully flat** (no position, no pending order): the guard
+  must measure the drawdown of the exposure held now, not a peak
+  banked by a trade that already exited. With an all-time peak, any
+  re-entry after a good trade was sold one candle later by the stale
+  peak — on a year of BTC 15-minute candles that was a death spiral of
+  1,624 one-candle round trips and a score of 0.0016. With the peak
+  re-anchored while flat the same year scores 0.6342, and the practice
+  score is unchanged (the guard never fires there).
 - **Warm-up and tail:** no buys in the first 48 candles (half the slow
   EMA's period — with only 24 the slow EMA is still anchored to its
   seed price and the bot bought into early chop that then pulled back;
@@ -86,6 +94,51 @@ practice (but it needs a trade to rank, and it loses ~8% on the
 reversed window, where this bot loses 1.2%). Neighbouring parameter
 choices (fast 8–24, slow 64–128) all score 1.045–1.059, so the chosen
 point sits in a flat, robust region, not a sharp overfit peak.
+
+## Third round: a year of BTC data (Dec 8, 2026)
+Mamad supplied a year of BTC/USDT 15-minute candles (35,040 rows,
+3 Jul 2025 – 3 Jul 2026, no gaps, $109,505 → $62,204, −43.2%, with up
+and down months mixed). Strategies were backtested on it with BTC
+Ledger mechanics (one asset vs cash, next-open fills, 0.3% fee,
+score = final × (1 − DD)):
+
+| Strategy (BTC year) | Score | Final | Worst DD | Trades |
+|---|---|---|---|---|
+| Buy & hold | 0.2606 | 0.5646 | 53.85% | 1 |
+| Current bot, stale-peak guard (as submitted) | 0.0016 | 0.0413 | 96.03% | 3,248 |
+| Current bot, guard peak re-anchored while flat | **0.6342** | **0.8184** | **22.51%** | **69** |
+| Best selective combo (EMA 12/48, gate 0.02, buy 20%) | 0.9421 | 0.9835 | 4.21% | 10 |
+| Mean reversion, buy 5% dips below EMA 96, buy 20% | 0.9525 | 0.9902 | 3.81% | 16 |
+| ATR-scaled trailing stops | 0.017–0.062 | 0.13–0.25 | 75–87% | 1,326–2,012 |
+
+The stale-peak guard was the find of this round: after one good trade
+peaked equity, the guard sold every later re-entry one candle after
+entry (median hold 1 candle, 1,623 guard sells), bleeding 0.6% in fees
+per round trip until the account was nearly empty. The fix — re-anchor
+the peak while flat — is the only change adopted: it is neutral on
+every practice window (full 1.0595, reversed 0.9878, bleed 0.9994,
+first half 0.9912, second half 1.0443) and slightly worse only on the
+synthetic −15% crash (0.8976 vs 0.9291, where the stale guard's instant
+sell happens to help). A grace period on the stale guard was tried and
+failed (even 48 steps only reached 0.2350 on the year); only the
+re-anchor fixes it.
+
+Ideas from the BTC year that were REJECTED for the ledger (they win a
+−43% year but lose the 3-day rally that the practice window is):
+- Stronger gate (0.01–0.02) + buy 20% + slower EMAs: 0.78–0.94 on the
+  year, but 1.003–1.028 on practice (vs 1.0595) — they sit out the
+  rally. Per-quarter they beat the current bot every quarter of the
+  down year, which is exactly why they are wrong for a 3-day final
+  that may rally: selectivity is the right answer to a down year, not
+  to an unknown 3 days.
+- Cross-up-only entry (buy only on a fresh fast-over-slow cross): 0
+  trades on the practice window (score 1.0000) — the practice entries
+  are established trends, not fresh crosses.
+- Dip-buying (buy 2–5% below the slow EMA, exit on recovery): no
+  extra entries on practice (1.0595 unchanged) and worse on reversed
+  (0.947–0.980 vs 0.9878) and crash (0.884–0.906) — it catches falling
+  knives in a down market.
+- ATR stops: far too tight on 15-minute noise, 1,300+ whipsaw trades.
 
 ## What the bot does in each regime
 - **Uptrend:** buys each asset once when its trend confirms and holds
