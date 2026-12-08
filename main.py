@@ -112,6 +112,16 @@ class Ledger:
         e = self.holdings()
         if e > self.equity_peak:
             self.equity_peak = e
+        # Re-anchor the peak while fully flat: the guard must measure the
+        # drawdown of the exposure we hold now, not a peak banked by a
+        # trade that already exited. With an all-time peak, any re-entry
+        # after a good trade is sold one candle later by the stale peak;
+        # on a year of BTC 15-minute candles that was a death spiral of
+        # one-candle round trips. Resetting while flat keeps the guard
+        # honest without changing the practice score.
+        if all(st.qty == 0 and st.pending is None
+               for st in self.state.values()):
+            self.equity_peak = e
         return e
 
     def apply_fill(self, asset, open_price):
